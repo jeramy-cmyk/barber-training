@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>The Fellas — Training Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --black: #0c0c0c;
+    --surface: #141414;
+    --surface2: #1c1c1c;
+    --surface3: #242424;
+    --border: #2a2a2a;
+    --border2: #333;
+    --white: #f0ece6;
+    --muted: #666;
+    --muted2: #888;
+    --gold: #c9a84c;
+    --gold-dim: rgba(201,168,76,0.12);
+    --gold-border: rgba(201,168,76,0.25);
+    --green: #4a8c6a;
+    --green-dim: rgba(74,140,106,0.12);
+    --red: #c0392b;
+    --red-dim: rgba(192,57,43,0.12);
+    --red-border: rgba(192,57,43,0.3);
+  }
+  html, body { height: 100%; background: var(--black); color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+
+  .app { display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin: 0 auto; position: relative; }
+
+  /* ── ADMIN OVERLAY ── */
+  .admin-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 100; display: flex; align-items: flex-end; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .admin-overlay.open { opacity: 1; pointer-events: all; }
+  .admin-sheet { background: var(--surface); border-top: 1px solid var(--border2); border-radius: 20px 20px 0 0; width: 100%; max-height: 88vh; display: flex; flex-direction: column; padding: 20px 20px 32px; gap: 14px; transform: translateY(100%); transition: transform .3s cubic-bezier(.32,.72,0,1); overflow-y: auto; }
+  .admin-overlay.open .admin-sheet { transform: translateY(0); }
+  .admin-handle { width: 36px; height: 4px; background: var(--border2); border-radius: 2px; margin: 0 auto 4px; flex-shrink: 0; }
+
+  /* login vs editor states */
+  .admin-login { display: flex; flex-direction: column; gap: 14px; }
+  .admin-editor { display: flex; flex-direction: column; gap: 14px; }
+  .hidden { display: none !important; }
+
+  .admin-title { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: .04em; color: var(--gold); }
+  .admin-desc { font-size: 13px; color: var(--muted2); line-height: 1.6; }
+  .admin-label { font-size: 11px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+
+  .admin-input {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 14px;
+    padding: 12px 14px; outline: none; transition: border-color .2s; width: 100%;
+  }
+  .admin-input:focus { border-color: var(--gold); }
+  .admin-input::placeholder { color: var(--muted); }
+
+  .admin-textarea {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 13px; line-height: 1.6;
+    padding: 12px 14px; resize: none; min-height: 220px; outline: none; transition: border-color .2s; width: 100%;
+  }
+  .admin-textarea:focus { border-color: var(--gold); }
+  .admin-textarea::placeholder { color: var(--muted); }
+
+  .btn-gold { background: var(--gold); color: #0c0c0c; border: none; border-radius: 10px; padding: 13px; font-family: 'Bebas Neue', sans-serif; font-size: 18px; letter-spacing: .06em; cursor: pointer; transition: opacity .15s; width: 100%; }
+  .btn-gold:active { opacity: .8; }
+  .btn-gold:disabled { opacity: .4; cursor: default; }
+
+  .btn-secondary { background: var(--surface3); color: var(--muted2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 13px; cursor: pointer; transition: color .15s; width: 100%; }
+  .btn-secondary:hover { color: var(--white); }
+
+  .error-msg { background: var(--red-dim); border: 1px solid var(--red-border); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #e57373; }
+  .success-msg { background: var(--green-dim); border: 1px solid rgba(74,140,106,0.3); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #6fcf97; }
+
+  .kb-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted2); background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+  .kb-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .kb-dot.loaded { background: var(--green); }
+  .kb-dot.empty { background: var(--muted); }
+
+  /* ── HEADER ── */
+  .header { padding: 14px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-shrink: 0; background: var(--surface); }
+  .header-avatar { width: 38px; height: 38px; border-radius: 12px; background: var(--gold-dim); border: 1px solid var(--gold-border); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .header-text { flex: 1; }
+  .header-name { font-family: 'Bebas Neue', sans-serif; font-size: 18px; letter-spacing: .05em; line-height: 1; }
+  .header-status { font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  .status-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; }
+  .header-btn { background: var(--surface3); border: 1px solid var(--border); color: var(--muted2); width: 36px; height: 36px; border-radius: 10px; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: border-color .2s, color .2s; flex-shrink: 0; }
+  .header-btn:hover { border-color: var(--gold-border); color: var(--gold); }
+
+  /* ── MESSAGES ── */
+  .messages { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+  .messages::-webkit-scrollbar { width: 0; }
+
+  .welcome-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 4px; }
+  .welcome-title { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: .04em; color: var(--gold); margin-bottom: 6px; }
+  .welcome-text { font-size: 14px; color: var(--muted2); line-height: 1.65; }
+  .welcome-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 6px 12px; font-size: 12px; color: var(--muted2); cursor: pointer; transition: border-color .15s, color .15s, background .15s; white-space: nowrap; }
+  .chip:hover { border-color: var(--gold-border); color: var(--white); background: var(--gold-dim); }
+
+  .msg { display: flex; gap: 10px; align-items: flex-end; }
+  .msg.user { flex-direction: row-reverse; }
+  .bubble { max-width: 82%; padding: 11px 14px; border-radius: 18px; font-size: 14px; line-height: 1.65; }
+  .msg.bot .bubble { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; color: var(--white); }
+  .msg.user .bubble { background: var(--gold); border-bottom-right-radius: 4px; color: #0c0c0c; font-weight: 500; }
+  .bot-avatar { width: 28px; height: 28px; background: var(--gold-dim); border: 1px solid var(--gold-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; margin-bottom: 2px; }
+
+  .typing-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; border-bottom-left-radius: 4px; padding: 12px 16px; display: flex; gap: 5px; align-items: center; }
+  .typing-dot { width: 6px; height: 6px; background: var(--muted); border-radius: 50%; animation: bounce .9s ease-in-out infinite; }
+  .typing-dot:nth-child(2) { animation-delay: .15s; }
+  .typing-dot:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+
+  .bubble ul { padding-left: 16px; margin: 6px 0; }
+  .bubble li { margin-bottom: 3px; }
+  .bubble strong { font-weight: 600; }
+  .bubble .step { display: flex; gap: 10px; margin-bottom: 8px; align-items: flex-start; }
+  .bubble .step-num { background: var(--gold-dim); border: 1px solid var(--gold-border); color: var(--gold); width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; flex-shrink: 0; margin-top: 2px; }
+
+  /* ── INPUT ── */
+  .input-bar { padding: 12px 16px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-end; background: var(--surface); flex-shrink: 0; }
+  .input-wrap { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; display: flex; align-items: flex-end; padding: 2px 4px 2px 16px; transition: border-color .2s; gap: 6px; }
+  .input-wrap:focus-within { border-color: var(--gold); }
+  #msg-input { flex: 1; background: none; border: none; outline: none; color: var(--white); font-family: 'DM Sans', sans-serif; font-size: 14px; line-height: 1.5; padding: 9px 0; resize: none; max-height: 100px; overflow-y: auto; }
+  #msg-input::placeholder { color: var(--muted); }
+  .send-btn { width: 34px; height: 34px; background: var(--gold); border: none; border-radius: 50%; color: #0c0c0c; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: opacity .15s, transform .1s; margin-bottom: 1px; }
+  .send-btn:disabled { opacity: .35; cursor: default; }
+  .send-btn:not(:disabled):active { transform: scale(.92); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ADMIN OVERLAY -->
+  <div class="admin-overlay" id="admin-overlay" onclick="closeAdminIfBg(event)">
+    <div class="admin-sheet">
+      <div class="admin-handle"></div>
+
+      <!-- LOGIN STATE -->
+      <div class="admin-login" id="admin-login">
+        <div class="admin-title">Owner Access</div>
+        <div class="admin-desc">Enter your admin password to edit the training knowledge base.</div>
+        <div>
+          <div class="admin-label">Password</div>
+          <input class="admin-input" type="password" id="pw-input" placeholder="Enter admin password" onkeydown="if(event.key==='Enter')tryLogin()">
+        </div>
+        <div id="login-error" class="error-msg hidden">Incorrect password. Try again.</div>
+        <button class="btn-gold" onclick="tryLogin()">Unlock</button>
+        <button class="btn-secondary" onclick="closeAdmin()">Cancel</button>
+      </div>
+
+      <!-- EDITOR STATE -->
+      <div class="admin-editor hidden" id="admin-editor">
+        <div class="admin-title">Knowledge Base</div>
+        <div class="admin-desc">Paste your SOPs, service menu, Square how-tos, policies, and anything else barbers should know. Save once — every device updates instantly.</div>
+        <div id="kb-status-bar" class="kb-status">
+          <div class="kb-dot empty" id="kb-dot"></div>
+          <span id="kb-status-text">Loading current content...</span>
+        </div>
+        <div>
+          <div class="admin-label">Shop knowledge</div>
+          <textarea class="admin-textarea" id="kb-input" placeholder="SERVICE MENU&#10;- Classic Cut: $35 (30 min)&#10;- Beard Trim: $20 (15 min)&#10;&#10;SQUARE CHECKOUT&#10;1. Select service...&#10;&#10;POLICIES&#10;Late policy: ...&#10;&#10;Paste everything here."></textarea>
+        </div>
+        <div id="save-feedback" class="hidden"></div>
+        <button class="btn-gold" id="save-btn" onclick="saveKB()">Save to Cloud</button>
+        <button class="btn-secondary" onclick="closeAdmin()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-avatar">✂️</div>
+    <div class="header-text">
+      <div class="header-name">The Fellas Training</div>
+      <div class="header-status"><span class="status-dot"></span>Ready to help</div>
+    </div>
+    <button class="header-btn" onclick="openAdmin()" title="Admin settings">⚙️</button>
+  </div>
+
+  <!-- MESSAGES -->
+  <div class="messages" id="messages">
+    <div class="welcome-card">
+      <div class="welcome-title">Hey, what's up? 👋</div>
+      <div class="welcome-text">I'm your shop training assistant. Ask me anything about services, Square, shop policies, or what to do when something goes wrong.</div>
+      <div class="welcome-chips">
+        <div class="chip" onclick="askChip(this)">How do I check out a client?</div>
+        <div class="chip" onclick="askChip(this)">What's on the service menu?</div>
+        <div class="chip" onclick="askChip(this)">Client wants a refund — what do I do?</div>
+        <div class="chip" onclick="askChip(this)">Someone got cut — what's the protocol?</div>
+        <div class="chip" onclick="askChip(this)">How do I advance to the next level?</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="input-bar">
+    <div class="input-wrap">
+      <textarea id="msg-input" rows="1" placeholder="Ask anything about the shop..." oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()" disabled>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M13 1L1 7l5 1.5L8 13l5-12z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── CONFIG ──
+  const SUPABASE_URL = 'https://olocjorlzldzsttpoamb.supabase.co';
+  const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9sb2Nqb3JsemxkenN0dHBvYW1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzODgwMTgsImV4cCI6MjA5NDk2NDAxOH0.FeZNC-53GPK1Ql0-ao5tqKuUouRq_4TBcKHa5CABwfs';
+  const ADMIN_PASSWORD = 'Handsomefellas2025';
+
+  // ── STATE ──
+  let knowledgeBase = '';
+  let isLoading = false;
+  let isAdmin = false;
+
+  const msgs = document.getElementById('messages');
+  const input = document.getElementById('msg-input');
+  const sendBtn = document.getElementById('send-btn');
+
+  // ── SUPABASE HELPERS ──
+  async function sbFetch(path, opts = {}) {
+    const res = await fetch(SUPABASE_URL + path, {
+      ...opts,
+      headers: {
+        'apikey': SUPABASE_ANON,
+        'Authorization': 'Bearer ' + SUPABASE_ANON,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {})
+      }
+    });
+    return res;
+  }
+
+  async function loadKB() {
+    try {
+      const res = await sbFetch('/rest/v1/knowledge_base?id=eq.1&select=content');
+      const data = await res.json();
+      if (data && data[0] && data[0].content) {
+        knowledgeBase = data[0].content;
+      }
+    } catch(e) {
+      console.warn('Could not load KB', e);
+    }
+  }
+
+  async function saveKBToSupabase(content) {
+    const res = await sbFetch('/rest/v1/knowledge_base?id=eq.1', {
+      method: 'PATCH',
+      headers: { 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ content, updated_at: new Date().toISOString() })
+    });
+    return res.ok;
+  }
+
+  // ── ADMIN ──
+  function openAdmin() {
+    isAdmin = false;
+    document.getElementById('admin-login').classList.remove('hidden');
+    document.getElementById('admin-editor').classList.add('hidden');
+    document.getElementById('pw-input').value = '';
+    document.getElementById('login-error').classList.add('hidden');
+    document.getElementById('admin-overlay').classList.add('open');
+    setTimeout(() => document.getElementById('pw-input').focus(), 350);
+  }
+
+  function closeAdmin() {
+    document.getElementById('admin-overlay').classList.remove('open');
+  }
+
+  function closeAdminIfBg(e) {
+    if (e.target === document.getElementById('admin-overlay')) closeAdmin();
+  }
+
+  function tryLogin() {
+    const pw = document.getElementById('pw-input').value;
+    if (pw === ADMIN_PASSWORD) {
+      isAdmin = true;
+      document.getElementById('admin-login').classList.add('hidden');
+      document.getElementById('admin-editor').classList.remove('hidden');
+      document.getElementById('login-error').classList.add('hidden');
+      loadKBIntoEditor();
+    } else {
+      document.getElementById('login-error').classList.remove('hidden');
+      document.getElementById('pw-input').value = '';
+      document.getElementById('pw-input').focus();
+    }
+  }
+
+  async function loadKBIntoEditor() {
+    const dot = document.getElementById('kb-dot');
+    const statusText = document.getElementById('kb-status-text');
+    statusText.textContent = 'Loading from cloud...';
+    dot.className = 'kb-dot empty';
+    try {
+      const res = await sbFetch('/rest/v1/knowledge_base?id=eq.1&select=content,updated_at');
+      const data = await res.json();
+      if (data && data[0]) {
+        const content = data[0].content || '';
+        document.getElementById('kb-input').value = content;
+        if (content.trim().length > 10) {
+          dot.className = 'kb-dot loaded';
+          const d = new Date(data[0].updated_at);
+          statusText.textContent = 'Last updated ' + d.toLocaleDateString('en-US', {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+        } else {
+          dot.className = 'kb-dot empty';
+          statusText.textContent = 'No content loaded yet';
+        }
+      }
+    } catch(e) {
+      statusText.textContent = 'Could not connect to cloud';
+    }
+  }
+
+  async function saveKB() {
+    const content = document.getElementById('kb-input').value.trim();
+    const btn = document.getElementById('save-btn');
+    const feedback = document.getElementById('save-feedback');
+
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
+    feedback.classList.add('hidden');
+
+    const ok = await saveKBToSupabase(content);
+
+    if (ok) {
+      knowledgeBase = content;
+      feedback.className = 'success-msg';
+      feedback.textContent = '✅ Saved! All devices will see the updated knowledge base instantly.';
+      feedback.classList.remove('hidden');
+      document.getElementById('kb-dot').className = 'kb-dot loaded';
+      document.getElementById('kb-status-text').textContent = 'Updated just now';
+      btn.textContent = 'Saved ✓';
+      setTimeout(() => { btn.disabled = false; btn.textContent = 'Save to Cloud'; }, 2500);
+    } else {
+      feedback.className = 'error-msg';
+      feedback.textContent = '❌ Save failed. Check your connection and try again.';
+      feedback.classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = 'Save to Cloud';
+    }
+  }
+
+  // ── CHAT ──
+  input.addEventListener('input', () => {
+    sendBtn.disabled = !input.value.trim() || isLoading;
+  });
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!sendBtn.disabled) sendMessage(); }
+  }
+
+  function askChip(el) {
+    input.value = el.textContent;
+    sendBtn.disabled = false;
+    sendMessage();
+  }
+
+  function appendUser(text) {
+    const el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = `<div class="bubble">${escHtml(text)}</div>`;
+    msgs.appendChild(el); scrollDown();
+  }
+
+  function appendBot(html) {
+    const el = document.createElement('div');
+    el.className = 'msg bot';
+    el.innerHTML = `<div class="bot-avatar">✂️</div><div class="bubble">${html}</div>`;
+    msgs.appendChild(el); scrollDown();
+    return el;
+  }
+
+  function showTyping() {
+    const el = document.createElement('div');
+    el.className = 'msg bot'; el.id = 'typing';
+    el.innerHTML = `<div class="bot-avatar">✂️</div><div class="typing-bubble"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+    msgs.appendChild(el); scrollDown();
+  }
+  function hideTyping() { const t = document.getElementById('typing'); if (t) t.remove(); }
+  function scrollDown() { setTimeout(() => msgs.scrollTop = msgs.scrollHeight, 50); }
+  function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  function formatResponse(text) {
+    return text
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/^(\d+)\.\s+(.+)$/gm, (_, n, c) => `<div class="step"><div class="step-num">${n}</div><div>${c}</div></div>`)
+      .replace(/^[•\-]\s+(.+)$/gm, '<li>$1</li>')
+      .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>')
+      .replace(/\n{2,}/g, '<br><br>')
+      .replace(/\n/g, '<br>');
+  }
+
+  async function sendMessage() {
+    const text = input.value.trim();
+    if (!text || isLoading) return;
+    input.value = ''; input.style.height = 'auto';
+    sendBtn.disabled = true; isLoading = true;
+    appendUser(text); showTyping();
+
+    const systemPrompt = knowledgeBase.trim().length > 20
+      ? `You are a friendly, concise training assistant for The Fellas Barber Shop — a 10-location barbershop chain. You ONLY answer based on the shop knowledge base below. If the answer is not in the knowledge base, say clearly: "I don't have that info in my training docs — ask your manager." Do not make things up.
+
+Keep answers short and practical. Use numbered steps for processes. Bold key terms. Be encouraging — these are barbers learning the ropes.
+
+If someone describes an emergency (injury, fire, altercation), always lead with: tell your manager immediately, then give SOP steps.
+
+SHOP KNOWLEDGE BASE:
+${knowledgeBase}`
+      : `You are a training assistant for The Fellas Barber Shop. The knowledge base hasn't been loaded yet. For any shop-specific question, respond: "The owner hasn't loaded the training docs yet — tell them to tap ⚙️ and add the shop knowledge. Once they do, I can answer this!" For general barbering questions, answer normally. Keep it short and friendly.`;
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: text }]
+        })
+      });
+      const data = await response.json();
+      const raw = data.content?.[0]?.text || 'Something went wrong — try again.';
+      hideTyping();
+      appendBot(formatResponse(raw));
+    } catch(e) {
+      hideTyping();
+      appendBot('Connection issue — check your internet and try again.');
+    }
+
+    isLoading = false;
+    sendBtn.disabled = !input.value.trim();
+  }
+
+  // ── INIT ──
+  loadKB();
+</script>
+</body>
+</html>
